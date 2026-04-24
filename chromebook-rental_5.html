@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>크롬북 대여 관리 | 3학년</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;900&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Noto Sans KR',sans-serif;background:#f0f2f8;color:#1a1d2e;font-size:13px}
+
+/* ── 헤더 ── */
+.hdr{
+  background:#1a2240;height:58px;padding:0 24px;
+  display:flex;align-items:center;justify-content:space-between;
+  position:sticky;top:0;z-index:99;box-shadow:0 2px 10px rgba(0,0,0,.3);
+}
+.hdr-left{display:flex;align-items:center;gap:10px}
+.hdr-icon{
+  width:32px;height:32px;background:linear-gradient(135deg,#3b82f6,#1d4ed8);
+  border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:16px;
+}
+.hdr-title{font-size:15px;font-weight:800;color:#fff;letter-spacing:-.3px}
+.hdr-sub{font-size:11px;color:#8b95c0;margin-top:1px}
+.live-badge{
+  display:flex;align-items:center;gap:5px;
+  padding:4px 10px;background:rgba(22,163,74,.15);
+  border:1px solid rgba(22,163,74,.35);border-radius:20px;
+  font-size:11px;font-weight:700;color:#4ade80;
+}
+.live-dot{width:6px;height:6px;background:#4ade80;border-radius:50%;animation:pulse 1.8s infinite}
+.offline-badge{
+  display:flex;align-items:center;gap:5px;
+  padding:4px 10px;background:rgba(239,68,68,.15);
+  border:1px solid rgba(239,68,68,.35);border-radius:20px;
+  font-size:11px;font-weight:700;color:#f87171;
+}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ── 설정 패널 ── */
+.cfg-overlay{
+  position:fixed;inset:0;background:rgba(0,0,0,.6);
+  display:flex;align-items:center;justify-content:center;
+  z-index:9999;opacity:0;pointer-events:none;transition:opacity .2s;
+}
+.cfg-overlay.on{opacity:1;pointer-events:all}
+.cfg-box{
+  background:#fff;border-radius:14px;width:480px;
+  box-shadow:0 16px 48px rgba(0,0,0,.25);
+  transform:translateY(12px);transition:transform .2s;overflow:hidden;
+}
+.cfg-overlay.on .cfg-box{transform:none}
+.cfg-head{
+  background:#1a2240;padding:18px 22px;
+  display:flex;align-items:center;justify-content:space-between;
+}
+.cfg-head-title{font-size:15px;font-weight:800;color:#fff}
+.cfg-head-sub{font-size:11px;color:#8b95c0;margin-top:2px}
+.cfg-x{
+  width:28px;height:28px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);
+  border-radius:7px;cursor:pointer;color:#fff;font-size:14px;
+  display:flex;align-items:center;justify-content:center;
+}
+.cfg-x:hover{background:rgba(239,68,68,.4)}
+.cfg-body{padding:20px 22px;display:flex;flex-direction:column;gap:12px}
+.cfg-note{
+  background:#fffbeb;border:1px solid #fde68a;border-radius:8px;
+  padding:10px 14px;font-size:11px;color:#92400e;line-height:1.6;
+}
+.cfg-note code{background:#fef3c7;padding:1px 5px;border-radius:3px;font-family:'DM Mono',monospace;font-size:10px}
+.cfg-fg label{display:block;font-size:10px;font-weight:800;color:#6b7280;margin-bottom:5px;text-transform:uppercase;letter-spacing:.5px}
+.cfg-fg input{
+  width:100%;padding:9px 12px;border:1.5px solid #e5e7eb;border-radius:8px;
+  font-family:'DM Mono',monospace;font-size:12px;color:#111827;
+  background:#fff;outline:none;transition:border .14s;
+}
+.cfg-fg input:focus{border-color:#2563eb;box-shadow:0 0 0 3px #dbeafe}
+.cfg-foot{padding:14px 22px 20px;display:flex;gap:8px;justify-content:flex-end}
+.cfg-save{
+  padding:10px 22px;background:#2563eb;color:#fff;border:none;
+  border-radius:8px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;
+  box-shadow:0 2px 8px rgba(37,99,235,.3);transition:background .14s;
+}
+.cfg-save:hover{background:#1d4ed8}
+.cfg-reset{
+  padding:10px 16px;background:#f3f4f6;border:1px solid #e5e7eb;color:#6b7280;
+  border-radius:8px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;
+}
+.cfg-reset:hover{background:#e5e7eb}
+.cfg-btn-hdr{
+  padding:6px 14px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);
+  border-radius:20px;color:#c0c8e8;font-size:11px;font-weight:600;cursor:pointer;
+  font-family:inherit;transition:all .15s;
+}
+.cfg-btn-hdr:hover{background:rgba(255,255,255,.2)}
+
+/* ── 메인 ── */
+.main{max-width:1400px;margin:0 auto;padding:18px 16px}
+
+/* ── 월 네비 ── */
+.mnav{
+  display:flex;align-items:center;justify-content:space-between;
+  background:#fff;border:1px solid #dde1ed;border-radius:10px;
+  padding:12px 20px;margin-bottom:14px;
+  box-shadow:0 1px 6px rgba(26,34,64,.07);
+}
+.mnav-btn{
+  padding:7px 18px;border:1px solid #dde1ed;background:#f4f5f9;
+  border-radius:8px;cursor:pointer;font-family:inherit;
+  font-size:12px;font-weight:700;color:#4b5563;transition:all .15s;
+}
+.mnav-btn:hover{background:#1a2240;color:#fff;border-color:#1a2240}
+.mnav-center{display:flex;align-items:center;gap:12px}
+.mnav-title{font-size:22px;font-weight:900;color:#1a2240;letter-spacing:-.5px}
+.mnav-count{font-size:12px;color:#9ca3af;margin-left:4px}
+.today-btn{
+  padding:5px 14px;background:#1a2240;color:#fff;border:none;
+  border-radius:20px;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;
+}
+.today-btn:hover{background:#2b3564}
+
+/* ── 통계 ── */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+.stat{
+  background:#fff;border:1px solid #dde1ed;border-radius:10px;
+  padding:12px 16px;display:flex;align-items:center;gap:12px;
+  box-shadow:0 1px 6px rgba(26,34,64,.07);
+}
+.stat-ico{width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
+.stat-num{font-size:22px;font-weight:900;font-family:'DM Mono',monospace;color:#1a2240;line-height:1}
+.stat-lbl{font-size:10px;color:#9ca3af;margin-top:2px}
+
+/* ── 범례 ── */
+.legend{
+  display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  background:#fff;border:1px solid #dde1ed;border-radius:10px;
+  padding:9px 16px;margin-bottom:12px;
+  box-shadow:0 1px 6px rgba(26,34,64,.07);
+  font-size:11px;color:#4b5563;font-weight:600;
+}
+.lg{display:flex;align-items:center;gap:5px}
+.lg-box{width:20px;height:13px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:8px;font-weight:800;color:#fff}
+.lgsep{width:1px;height:16px;background:#dde1ed}
+
+/* ── 달력 ── */
+.cal{background:#fff;border:1px solid #dde1ed;border-radius:10px;overflow:hidden;box-shadow:0 1px 6px rgba(26,34,64,.07)}
+.cal-head{display:grid;grid-template-columns:repeat(7,1fr);background:#1a2240}
+.cal-wd{padding:8px;text-align:center;font-size:11px;font-weight:800;color:#8b95c0;letter-spacing:.5px}
+.cal-wd.sun{color:#f87171}.cal-wd.sat{color:#93c5fd}
+.cal-body{display:grid;grid-template-columns:repeat(7,1fr)}
+
+/* ── 날짜 셀 ── */
+.cell{
+  border-right:1px solid #e5e7eb;border-bottom:1px solid #e5e7eb;
+  padding:6px 5px 5px;min-height:156px;
+}
+.cell:nth-child(7n){border-right:none}
+.cell.wknd{background:#fafafa}
+.cell.other .dnum{color:#d1d5db!important}
+.cell.other .prows{opacity:.3;pointer-events:none}
+.cell.today{background:#fffbeb;box-shadow:inset 0 0 0 2px #eab308}
+
+.dnum{
+  font-size:13px;font-weight:800;color:#1a2240;
+  display:flex;align-items:center;gap:4px;margin-bottom:5px;line-height:1;
+}
+.dnum.sun{color:#dc2626}.dnum.sat{color:#2563eb}
+.today-tag{
+  font-size:9px;font-weight:800;background:#eab308;color:#fff;
+  border-radius:3px;padding:1px 4px;
+}
+
+/* ── 교시 행 ── */
+.prows{display:flex;flex-direction:column;gap:3px}
+.box-hdr{display:grid;grid-template-columns:22px 1fr 1fr;gap:2px;margin-bottom:2px}
+.box-hdr-lbl{font-size:8px;font-weight:800;text-align:center;padding:2px 0;border-radius:3px;line-height:1}
+.box-hdr-lbl.b1{background:#dbeafe;color:#1d4ed8}
+.box-hdr-lbl.b2{background:#ffedd5;color:#c2410c}
+.prow{display:grid;grid-template-columns:22px 1fr 1fr;gap:2px;align-items:center}
+.plbl{font-size:9px;font-weight:700;color:#9ca3af;text-align:center;line-height:1}
+
+.slot{
+  height:18px;border-radius:3px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  font-size:8px;font-weight:700;transition:all .12s;
+  overflow:hidden;white-space:nowrap;padding:0 2px;
+  border:1px solid transparent;
+}
+/* 예약 가능 */
+.slot.free{background:#dcfce7;color:#15803d;border-color:#86efac;border-style:dashed}
+.slot.free:hover{background:#bbf7d0;border-color:#16a34a;transform:scale(1.05)}
+/* 함1 예약됨 */
+.slot.b1{background:#dbeafe;color:#1d4ed8;border-color:#93c5fd}
+.slot.b1:hover{filter:brightness(.92)}
+/* 함2 예약됨 */
+.slot.b2{background:#ffedd5;color:#c2410c;border-color:#fdba74}
+.slot.b2:hover{filter:brightness(.92)}
+/* 해당없음 */
+.slot.na{background:#f3f4f6;color:#d1d5db;border-color:#e5e7eb;cursor:default}
+
+/* ── 모달 ── */
+.ovl{
+  position:fixed;inset:0;background:rgba(0,0,0,.5);
+  display:flex;align-items:center;justify-content:center;
+  z-index:999;opacity:0;pointer-events:none;transition:opacity .18s;
+}
+.ovl.on{opacity:1;pointer-events:all}
+.modal{
+  background:#fff;border-radius:14px;width:400px;
+  box-shadow:0 12px 40px rgba(0,0,0,.2);
+  transform:translateY(10px);transition:transform .18s;overflow:hidden;
+}
+.ovl.on .modal{transform:none}
+.modal-head{
+  padding:18px 20px 14px;border-bottom:1px solid #e5e7eb;
+  display:flex;justify-content:space-between;align-items:flex-start;
+}
+.modal-tag{
+  display:inline-block;padding:3px 10px;border-radius:20px;
+  font-size:10px;font-weight:800;margin-bottom:5px;
+}
+.modal-tag.b1{background:#dbeafe;color:#1d4ed8}
+.modal-tag.b2{background:#ffedd5;color:#c2410c}
+.modal-title{font-size:16px;font-weight:800;color:#111827}
+.modal-sub{font-size:11px;color:#9ca3af;margin-top:2px}
+.modal-x{
+  width:26px;height:26px;background:#f3f4f6;border:1px solid #e5e7eb;
+  border-radius:6px;cursor:pointer;font-size:13px;color:#6b7280;
+  display:flex;align-items:center;justify-content:center;transition:all .12s;
+}
+.modal-x:hover{background:#fee2e2;color:#dc2626}
+.modal-body{padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.fg label{display:block;font-size:10px;font-weight:800;color:#6b7280;margin-bottom:5px;text-transform:uppercase;letter-spacing:.5px}
+.fg select,.fg input{
+  width:100%;padding:9px 12px;border:1.5px solid #e5e7eb;
+  border-radius:8px;font-family:inherit;font-size:13px;color:#111827;
+  background:#fff;outline:none;transition:border .14s;
+}
+.fg select:focus,.fg input:focus{border-color:#2563eb;box-shadow:0 0 0 3px #dbeafe}
+.fg select{
+  appearance:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%239ca3af' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 12px center;padding-right:32px;
+}
+.info-box{background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:12px}
+.info-row{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #f3f4f6}
+.info-row:last-child{border-bottom:none;padding-bottom:0}
+.info-k{font-size:10px;font-weight:700;color:#9ca3af;text-transform:uppercase;letter-spacing:.5px}
+.info-v{font-size:13px;font-weight:700;color:#111827}
+.modal-foot{padding:12px 20px 18px;display:flex;gap:8px;justify-content:flex-end}
+.btn{padding:9px 18px;border-radius:8px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;border:none;transition:all .14s}
+.btn-cancel{background:#f3f4f6;border:1px solid #e5e7eb;color:#6b7280}
+.btn-cancel:hover{background:#e5e7eb}
+.btn-ok{background:#2563eb;color:#fff;box-shadow:0 2px 8px rgba(37,99,235,.3)}
+.btn-ok:hover{background:#1d4ed8}
+.btn-del{background:#dc2626;color:#fff;box-shadow:0 2px 8px rgba(220,38,38,.2)}
+.btn-del:hover{background:#b91c1c}
+
+/* ── 토스트 ── */
+.toasts{position:fixed;bottom:20px;right:20px;display:flex;flex-direction:column;gap:6px;z-index:9999}
+.toast{
+  padding:10px 16px;border-radius:8px;font-size:12px;font-weight:700;color:#fff;
+  display:flex;align-items:center;gap:7px;box-shadow:0 4px 20px rgba(0,0,0,.2);
+  animation:tin .2s ease,tout .3s ease 2.6s forwards;
+}
+.toast.s{background:#16a34a}.toast.e{background:#dc2626}.toast.i{background:#1a2240}
+@keyframes tin{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+@keyframes tout{to{opacity:0;transform:translateX(14px)}}
+</style>
+</head>
+<body>
+
+<!-- 헤더 -->
+<div class="hdr">
+  <div class="hdr-left">
+    <div class="hdr-icon">💻</div>
+    <div>
+      <div class="hdr-title">크롬북 대여 관리 — 3학년</div>
+      <div class="hdr-sub">크롬북함 1 (31대) · 크롬북함 2 (31대)</div>
+    </div>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px">
+    <div id="conn-badge" class="offline-badge">
+      <div style="width:6px;height:6px;background:#f87171;border-radius:50%"></div>
+      연결 안됨
+    </div>
+    <button class="cfg-btn-hdr" onclick="openCfg()">⚙️ Firebase 설정</button>
+  </div>
+</div>
+
+<!-- 메인 -->
+<div class="main">
+
+  <!-- 월 네비 -->
+  <div class="mnav">
+    <button class="mnav-btn" onclick="chMonth(-1)">◀ 이전 달</button>
+    <div class="mnav-center">
+      <div>
+        <span class="mnav-title" id="m-title"></span>
+        <span class="mnav-count" id="m-count"></span>
+      </div>
+      <button class="today-btn" onclick="goToday()">이번 달</button>
+    </div>
+    <button class="mnav-btn" onclick="chMonth(1)">다음 달 ▶</button>
+  </div>
+
+  <!-- 통계 -->
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-ico" style="background:#dbeafe">📅</div>
+      <div><div class="stat-num" id="s-days">0</div><div class="stat-lbl">이번 달 수업일</div></div>
+    </div>
+    <div class="stat">
+      <div class="stat-ico" style="background:#e0e7ff">📌</div>
+      <div><div class="stat-num" id="s-tot">0</div><div class="stat-lbl">총 예약 수</div></div>
+    </div>
+    <div class="stat">
+      <div class="stat-ico" style="background:#dbeafe">💙</div>
+      <div><div class="stat-num" id="s-b1">0</div><div class="stat-lbl">크롬북함 1</div></div>
+    </div>
+    <div class="stat">
+      <div class="stat-ico" style="background:#ffedd5">🧡</div>
+      <div><div class="stat-num" id="s-b2">0</div><div class="stat-lbl">크롬북함 2</div></div>
+    </div>
+  </div>
+
+  <!-- 범례 -->
+  <div class="legend">
+    <div class="lg">
+      <div class="lg-box" style="background:#16a34a">+</div>예약 가능
+    </div>
+    <div class="lgsep"></div>
+    <div class="lg">
+      <div class="lg-box" style="background:#2563eb">함1</div>크롬북함 1 예약됨
+    </div>
+    <div class="lg">
+      <div class="lg-box" style="background:#ea580c">함2</div>크롬북함 2 예약됨
+    </div>
+    <div class="lgsep"></div>
+    <div style="color:#9ca3af;font-size:10px">
+      왼쪽 칸 = 함1 &nbsp;/&nbsp; 오른쪽 칸 = 함2 &nbsp;|&nbsp;
+      6교시: 월~금 &nbsp;|&nbsp; 7교시: 화·목 &nbsp;|&nbsp; 🟡 오늘
+    </div>
+  </div>
+
+  <!-- 달력 -->
+  <div class="cal">
+    <div class="cal-head">
+      <div class="cal-wd sun">일</div>
+      <div class="cal-wd">월</div>
+      <div class="cal-wd">화</div>
+      <div class="cal-wd">수</div>
+      <div class="cal-wd">목</div>
+      <div class="cal-wd">금</div>
+      <div class="cal-wd sat">토</div>
+    </div>
+    <div class="cal-body" id="cal-body"></div>
+  </div>
+
+</div>
+
+<!-- 예약 모달 -->
+<div class="ovl" id="ovl-add" onclick="bgClose('ovl-add',event)">
+  <div class="modal">
+    <div class="modal-head">
+      <div>
+        <div class="modal-tag b1" id="add-tag">함1</div>
+        <div class="modal-title" id="add-title">예약</div>
+        <div class="modal-sub" id="add-sub"></div>
+      </div>
+      <button class="modal-x" onclick="closeModal('ovl-add')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="fg">
+        <label>반 *</label>
+        <select id="inp-class">
+          <option value="">-- 반 선택 --</option>
+          <option>3-1반</option><option>3-2반</option><option>3-3반</option>
+          <option>3-4반</option><option>3-5반</option><option>3-6반</option>
+          <option>3-7반</option><option>3-8반</option><option>3-9반</option>
+          <option>3-10반</option><option>3-11반</option>
+        </select>
+      </div>
+      <div class="fg">
+        <label>과목 *</label>
+        <input id="inp-subj" placeholder="예) 한문, 영어, 수학" maxlength="20"/>
+      </div>
+      <div class="fg">
+        <label>담당 교사 *</label>
+        <input id="inp-tch" placeholder="예) 이인희" maxlength="12"/>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-cancel" onclick="closeModal('ovl-add')">취소</button>
+      <button class="btn btn-ok" onclick="doAdd()">💾 예약 확정</button>
+    </div>
+  </div>
+</div>
+
+<!-- 조회 모달 -->
+<div class="ovl" id="ovl-view" onclick="bgClose('ovl-view',event)">
+  <div class="modal">
+    <div class="modal-head">
+      <div>
+        <div class="modal-tag b1" id="view-tag">함1</div>
+        <div class="modal-title" id="view-title">예약 정보</div>
+        <div class="modal-sub" id="view-sub"></div>
+      </div>
+      <button class="modal-x" onclick="closeModal('ovl-view')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="info-box">
+        <div class="info-row">
+          <span class="info-k">반</span><span class="info-v" id="v-cls">-</span>
+        </div>
+        <div class="info-row">
+          <span class="info-k">과목</span><span class="info-v" id="v-subj">-</span>
+        </div>
+        <div class="info-row">
+          <span class="info-k">담당 교사</span><span class="info-v" id="v-tch">-</span>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-cancel" onclick="closeModal('ovl-view')">닫기</button>
+      <button class="btn btn-del" onclick="doDel()">🗑 예약 취소</button>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<!-- Firebase 설정 모달 -->
+<div class="cfg-overlay" id="cfg-overlay" onclick="bgCloseCfg(event)">
+  <div class="cfg-box">
+    <div class="cfg-head">
+      <div>
+        <div class="cfg-head-title">🔥 Firebase 설정</div>
+        <div class="cfg-head-sub">입력 후 저장하면 이 기기에 자동 기억됩니다</div>
+      </div>
+      <button class="cfg-x" onclick="closeCfg()">✕</button>
+    </div>
+    <div class="cfg-body">
+      <div class="cfg-note">
+        ① <a href="https://console.firebase.google.com" target="_blank" style="color:#92400e;font-weight:700">Firebase 콘솔</a>에서 프로젝트 생성
+        &nbsp;② Realtime Database 만들기 (테스트 모드)
+        &nbsp;③ Rules → <code>{"rules":{".read":true,".write":true}}</code> 게시<br>
+        ④ 프로젝트 설정(⚙️) → 내 앱 → 구성(Config) 값을 아래에 입력
+      </div>
+      <div class="cfg-fg">
+        <label>API Key *</label>
+        <input id="cfg-key" placeholder="AIzaSy..." />
+      </div>
+      <div class="cfg-fg">
+        <label>Auth Domain</label>
+        <input id="cfg-auth" placeholder="프로젝트명.firebaseapp.com" />
+      </div>
+      <div class="cfg-fg">
+        <label>Database URL *</label>
+        <input id="cfg-db" placeholder="https://프로젝트명-default-rtdb.firebaseio.com" />
+      </div>
+      <div class="cfg-fg">
+        <label>Project ID</label>
+        <input id="cfg-proj" placeholder="프로젝트명" />
+      </div>
+    </div>
+    <div class="cfg-foot">
+      <button class="cfg-reset" onclick="resetCfg()">초기화</button>
+      <button class="cfg-save" onclick="saveCfg()">💾 저장 &amp; 연결</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── 교시 정의 ──
+const PERIODS = [
+  { id:'p1', lbl:'1교시', time:'08:35~09:20', days:[1,2,3,4,5] },
+  { id:'p2', lbl:'2교시', time:'09:30~10:15', days:[1,2,3,4,5] },
+  { id:'p3', lbl:'3교시', time:'10:25~11:10', days:[1,2,3,4,5] },
+  { id:'p4', lbl:'4교시', time:'11:20~12:05', days:[1,2,3,4,5] },
+  { id:'p5', lbl:'5교시', time:'12:15~13:00', days:[1,2,3,4,5] },
+  { id:'p6', lbl:'6교시', time:'14:00~14:45', days:[1,2,3,4,5] },  // 월~금
+  { id:'p7', lbl:'7교시', time:'14:55~15:40', days:[2,4] },         // 화·목
+];
+
+const DAYS = ['일','월','화','수','목','금','토'];
+const pad = n => String(n).padStart(2,'0');
+const dk  = (y,m,d) => `${y}-${pad(m+1)}-${pad(d)}`;
+
+// ── 상태 ──
+const now = new Date();
+let curY = now.getFullYear();
+let curM = now.getMonth();
+const todayKey = dk(now.getFullYear(), now.getMonth(), now.getDate());
+
+let db = null;
+let data = {};       // { "YYYY-MM-DD": { "p1_b1": {class,subject,teacher}, … } }
+let aRef = null, aLis = null;
+let pending = null;  // 현재 모달 대상
+
+// ── Firebase 설정 모달 ──
+function openCfg() {
+  // 저장된 값 불러오기
+  try {
+    const sv = JSON.parse(localStorage.getItem('fb_cfg') || 'null');
+    if (sv) {
+      document.getElementById('cfg-key').value  = sv.k || '';
+      document.getElementById('cfg-auth').value = sv.a || '';
+      document.getElementById('cfg-db').value   = sv.d || '';
+      document.getElementById('cfg-proj').value = sv.p || '';
+    }
+  } catch(e) {}
+  document.getElementById('cfg-overlay').classList.add('on');
+}
+function closeCfg() { document.getElementById('cfg-overlay').classList.remove('on'); }
+function bgCloseCfg(e) { if (e.target === document.getElementById('cfg-overlay')) closeCfg(); }
+function resetCfg() {
+  ['cfg-key','cfg-auth','cfg-db','cfg-proj'].forEach(id => document.getElementById(id).value = '');
+  localStorage.removeItem('fb_cfg');
+  toast('설정이 초기화되었습니다', 'i');
+}
+
+function saveCfg() {
+  const k = document.getElementById('cfg-key').value.trim();
+  const a = document.getElementById('cfg-auth').value.trim();
+  const d = document.getElementById('cfg-db').value.trim();
+  const p = document.getElementById('cfg-proj').value.trim();
+  if (!k) { toast('API Key를 입력해 주세요', 'e'); return; }
+  if (!d) { toast('Database URL을 입력해 주세요', 'e'); return; }
+  if (!d.startsWith('https://')) { toast('Database URL은 https://로 시작해야 합니다', 'e'); return; }
+  try { localStorage.setItem('fb_cfg', JSON.stringify({k,a,d,p})); } catch(e) {}
+  closeCfg();
+  initFirebase({k,a,d,p});
+}
+
+function initFirebase(cfg) {
+  const badge = document.getElementById('conn-badge');
+  badge.className = 'offline-badge';
+  badge.innerHTML = '<div style="width:6px;height:6px;background:#fbbf24;border-radius:50%"></div>연결 중…';
+  try {
+    // 기존 앱 삭제 후 재초기화
+    const doInit = () => {
+      try {
+        firebase.initializeApp({ apiKey:cfg.k, authDomain:cfg.a, databaseURL:cfg.d, projectId:cfg.p });
+        db = firebase.database();
+        db.ref('.info/connected').on('value', snap => {
+          if (snap.val() === true) {
+            badge.className = 'live-badge';
+            badge.innerHTML = '<div class="live-dot"></div>실시간 연결';
+            toast('Firebase 연결 성공! 🎉', 's');
+            subMonth();
+          } else {
+            badge.className = 'offline-badge';
+            badge.innerHTML = '<div style="width:6px;height:6px;background:#f87171;border-radius:50%"></div>연결 안됨';
+          }
+        });
+        setTimeout(() => {
+          if (!badge.classList.contains('live-badge'))
+            toast('연결 시간 초과 — Database URL과 Rules를 확인하세요', 'e');
+        }, 7000);
+      } catch(e) {
+        badge.className = 'offline-badge';
+        badge.innerHTML = '<div style="width:6px;height:6px;background:#f87171;border-radius:50%"></div>연결 실패';
+        toast('오류: ' + e.message, 'e');
+      }
+    };
+    if (firebase.apps.length) {
+      firebase.apps[0].delete().then(doInit).catch(doInit);
+    } else {
+      doInit();
+    }
+  } catch(e) {
+    toast('초기화 오류: ' + e.message, 'e');
+  }
+}
+
+// ── 앱 시작 시 자동 연결 (설정값 내장) ──
+(function autoConnect() {
+  const preset = {
+    k: 'AIzaSyB5UF3HSiwSywDGCQyvuaA-FSfxJS10hz4',
+    a: 'jeonghwams.firebaseapp.com',
+    d: 'https://jeonghwams-default-rtdb.firebaseio.com',
+    p: 'jeonghwams'
+  };
+  // 저장된 설정이 있으면 우선 사용, 없으면 내장값으로 연결
+  try {
+    const sv = JSON.parse(localStorage.getItem('fb_cfg') || 'null');
+    initFirebase(sv && sv.k && sv.d ? sv : preset);
+  } catch(e) {
+    initFirebase(preset);
+  }
+})();
+
+// ── Firebase 구독 ──
+function subMonth() {
+  if (!db) return;
+  if (aRef && aLis) aRef.off('value', aLis);
+  const key = `${curY}-${pad(curM+1)}`;
+  aRef = db.ref('reservations/' + key);
+  aLis = aRef.on('value', snap => {
+    data = {};
+    const v = snap.val() || {};
+    Object.entries(v).forEach(([date, slots]) => { data[date] = slots; });
+    render();
+    calcStats();
+  });
+}
+
+// ── 월 이동 ──
+function chMonth(d) {
+  curM += d;
+  if (curM > 11) { curM = 0; curY++; }
+  if (curM < 0)  { curM = 11; curY--; }
+  setTitle();
+  if (db) subMonth(); else { render(); calcStats(); }
+}
+function goToday() {
+  curY = now.getFullYear(); curM = now.getMonth();
+  setTitle();
+  if (db) subMonth(); else { render(); calcStats(); }
+}
+function setTitle() {
+  document.getElementById('m-title').textContent = `${curY}년 ${curM+1}월`;
+}
+
+// ── 달력 렌더 ──
+function render() {
+  const body = document.getElementById('cal-body');
+  body.innerHTML = '';
+
+  const firstDow = new Date(curY, curM, 1).getDay();
+  const daysInMonth = new Date(curY, curM+1, 0).getDate();
+  const prevDays = new Date(curY, curM, 0).getDate();
+  const total = Math.ceil((firstDow + daysInMonth) / 7) * 7;
+
+  for (let i = 0; i < total; i++) {
+    let d, m, y, other = false;
+    if (i < firstDow) {
+      d = prevDays - firstDow + i + 1; m = curM - 1; y = curY;
+      if (m < 0) { m = 11; y--; } other = true;
+    } else if (i >= firstDow + daysInMonth) {
+      d = i - firstDow - daysInMonth + 1; m = curM + 1; y = curY;
+      if (m > 11) { m = 0; y++; } other = true;
+    } else {
+      d = i - firstDow + 1; m = curM; y = curY;
+    }
+
+    const dow = i % 7;
+    const key = dk(y, m, d);
+    const isToday = key === todayKey;
+    const isWknd = dow === 0 || dow === 6;
+
+    // 셀
+    const cell = document.createElement('div');
+    cell.className = 'cell'
+      + (other ? ' other' : '')
+      + (isWknd ? ' wknd' : '')
+      + (isToday ? ' today' : '');
+
+    // 날짜 숫자
+    const dn = document.createElement('div');
+    dn.className = 'dnum' + (dow===0?' sun':dow===6?' sat':'');
+    dn.innerHTML = d + (isToday ? ' <span class="today-tag">오늘</span>' : '');
+    cell.appendChild(dn);
+
+    // 평일만 교시 슬롯 표시
+    if (!isWknd) {
+      const dayData = data[key] || {};
+      const rows = document.createElement('div');
+      rows.className = 'prows';
+
+      // 크롬북1 / 크롬북2 헤더
+      const boxHdr = document.createElement('div');
+      boxHdr.className = 'box-hdr';
+      boxHdr.innerHTML = '<div></div><div class="box-hdr-lbl b1">크롬북1</div><div class="box-hdr-lbl b2">크롬북2</div>';
+      rows.appendChild(boxHdr);
+
+      PERIODS.forEach(p => {
+        const applies = p.days.includes(dow);
+        const row = document.createElement('div');
+        row.className = 'prow';
+
+        // 교시 라벨
+        const lbl = document.createElement('div');
+        lbl.className = 'plbl';
+        lbl.textContent = p.lbl;
+        row.appendChild(lbl);
+
+        // 함1, 함2 슬롯
+        ['b1','b2'].forEach(box => {
+          const sk = p.id + '_' + box;
+          const booked = dayData[sk];
+          const slot = document.createElement('div');
+          slot.className = 'slot ';
+
+          if (!applies) {
+            slot.className += 'na';
+            slot.textContent = '—';
+          } else if (booked) {
+            slot.className += box;
+            slot.textContent = booked.class || (box==='b1'?'함1':'함2');
+            slot.title = `${booked.class} · ${booked.subject} · ${booked.teacher} 선생님`;
+            slot.onclick = () => openView(key, p, box, booked);
+          } else {
+            slot.className += 'free';
+            slot.textContent = '+';
+            slot.title = `${p.lbl} · 크롬북${box==='b1'?'함1':'함2'} 예약`;
+            slot.onclick = () => openAdd(key, p, box);
+          }
+          row.appendChild(slot);
+        });
+
+        rows.appendChild(row);
+      });
+      cell.appendChild(rows);
+    }
+
+    body.appendChild(cell);
+  }
+}
+
+// ── 통계 ──
+function calcStats() {
+  const dim = new Date(curY, curM+1, 0).getDate();
+  let sd=0, tot=0, b1=0, b2=0;
+  for (let d=1; d<=dim; d++) {
+    const dow = new Date(curY, curM, d).getDay();
+    if (dow>=1 && dow<=5) sd++;
+    const dd = data[dk(curY, curM, d)] || {};
+    Object.keys(dd).forEach(k => { tot++; if(k.includes('b1'))b1++; if(k.includes('b2'))b2++; });
+  }
+  document.getElementById('s-days').textContent = sd;
+  document.getElementById('s-tot').textContent  = tot;
+  document.getElementById('s-b1').textContent   = b1;
+  document.getElementById('s-b2').textContent   = b2;
+  document.getElementById('m-count').textContent = tot>0 ? `(${tot}건 예약)` : '';
+}
+
+// ── 날짜 포맷 ──
+function fmtDate(k) {
+  const [y,m,d] = k.split('-');
+  return `${y}년 ${+m}월 ${+d}일`;
+}
+
+// ── 예약 모달 열기 ──
+function openAdd(key, p, box) {
+  pending = { key, sk: p.id+'_'+box, box };
+  const tag = document.getElementById('add-tag');
+  tag.className = 'modal-tag ' + box;
+  tag.textContent = '크롬북' + (box==='b1'?'함1':'함2');
+  document.getElementById('add-title').textContent = p.lbl + ' 예약';
+  document.getElementById('add-sub').textContent =
+    fmtDate(key) + ' (' + DAYS[new Date(key+'T00:00').getDay()] + '요일) · ' + p.time;
+  document.getElementById('inp-class').value = '';
+  document.getElementById('inp-subj').value  = '';
+  document.getElementById('inp-tch').value   = '';
+  document.getElementById('ovl-add').classList.add('on');
+  setTimeout(() => document.getElementById('inp-class').focus(), 80);
+}
+
+// ── 예약 저장 ──
+async function doAdd() {
+  if (!pending) return;
+  const cls  = document.getElementById('inp-class').value;
+  const subj = document.getElementById('inp-subj').value.trim();
+  const tch  = document.getElementById('inp-tch').value.trim();
+  if (!cls)  { toast('반을 선택해 주세요', 'e'); return; }
+  if (!subj) { toast('과목을 입력해 주세요', 'e'); return; }
+  if (!tch)  { toast('담당 교사를 입력해 주세요', 'e'); return; }
+
+  if (!db) { toast('Firebase 연결을 확인해 주세요', 'e'); return; }
+
+  const ms  = `${curY}-${pad(curM+1)}`;
+  const ref = db.ref(`reservations/${ms}/${pending.key}/${pending.sk}`);
+  const snap = await ref.once('value');
+  if (snap.exists()) {
+    toast('방금 다른 분이 예약했습니다!', 'e');
+    closeModal('ovl-add'); return;
+  }
+  await ref.set({ class: cls, subject: subj, teacher: tch, ts: Date.now() });
+  closeModal('ovl-add');
+  toast(`${cls} ${subj} 예약 완료 ✅`, 's');
+}
+
+// ── 조회 모달 열기 ──
+function openView(key, p, box, booked) {
+  pending = { key, sk: p.id+'_'+box };
+  const tag = document.getElementById('view-tag');
+  tag.className = 'modal-tag ' + box;
+  tag.textContent = '크롬북' + (box==='b1'?'함1':'함2');
+  document.getElementById('view-title').textContent = p.lbl + ' 예약 정보';
+  document.getElementById('view-sub').textContent =
+    fmtDate(key) + ' (' + DAYS[new Date(key+'T00:00').getDay()] + '요일) · ' + p.time;
+  document.getElementById('v-cls').textContent  = booked.class   || '-';
+  document.getElementById('v-subj').textContent = booked.subject || '-';
+  document.getElementById('v-tch').textContent  = (booked.teacher||'-') + ' 선생님';
+  document.getElementById('ovl-view').classList.add('on');
+}
+
+// ── 예약 취소 ──
+async function doDel() {
+  if (!pending) return;
+  if (!confirm('예약을 취소하시겠습니까?')) return;
+  const ms = `${curY}-${pad(curM+1)}`;
+  await db.ref(`reservations/${ms}/${pending.key}/${pending.sk}`).remove();
+  closeModal('ovl-view');
+  toast('예약이 취소되었습니다', 'i');
+}
+
+// ── 모달 닫기 ──
+function closeModal(id) { document.getElementById(id).classList.remove('on'); }
+function bgClose(id, e)  { if (e.target === document.getElementById(id)) closeModal(id); }
+
+// ── 토스트 ──
+function toast(msg, type='i') {
+  const w = document.getElementById('toasts');
+  const icons = { s:'✅', e:'❌', i:'ℹ️' };
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.textContent = icons[type] + ' ' + msg;
+  w.appendChild(el);
+  setTimeout(() => el.remove(), 3100);
+}
+
+// ── 키보드 ──
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeModal('ovl-add'); closeModal('ovl-view'); }
+  if (e.key === 'Enter' && document.getElementById('ovl-add').classList.contains('on')) doAdd();
+});
+
+// ── 초기 실행 ──
+setTitle();
+render();
+calcStats();
+</script>
+</body>
+</html>
